@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
+import StaffManagement from '../../components/Staff/StaffManagement';
 import { THERAPISTS } from '../../utils/data';
 import { Save, Building, User, Phone, Mail, MapPin } from 'lucide-react';
 
@@ -84,6 +85,8 @@ const Settings = () => {
           </div>
         </div>
       </div>
+
+      <StaffManagement />
     </div>
     </PageWrapper>
   );

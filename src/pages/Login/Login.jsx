@@ -88,10 +88,22 @@ const item = {
 
 /* Main Login Component */
 const Login = () => {
-  const { login, error, setError } = useAuth();
+  const {
+    login,
+    requestPasswordReset,
+    updatePassword,
+    passwordRecovery,
+    setPasswordRecovery,
+    error,
+    setError,
+  } = useAuth();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
+  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [shake, setShake] = useState(false);
@@ -112,7 +124,7 @@ const Login = () => {
     }
   }, [error]);
 
-  /* Login */
+  /* Login / Forgot Password / Recovery */
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -120,17 +132,44 @@ const Login = () => {
 
     setLoading(true);
     setError('');
+    setInfoMsg('');
     setSuccess(false);
 
     try {
+      if (passwordRecovery) {
+        if (newPassword.length < 8) {
+          setError('Password must be at least 8 characters.');
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          setError('Passwords do not match.');
+          return;
+        }
+        const ok = await updatePassword(newPassword);
+        if (ok) {
+          setSuccess(true);
+          setNewPassword('');
+          setConfirmPassword('');
+        }
+        return;
+      }
+
+      if (forgotMode) {
+        const ok = await requestPasswordReset(username);
+        if (ok) {
+          setInfoMsg('Password reset link sent to your registered email.');
+        }
+        return;
+      }
+
       const ok = await login(username, password);
 
       if (ok) {
         setSuccess(true);
       }
     } catch (err) {
-      console.error('Login failed:', err);
-      setError('Unable to login. Please try again.');
+      console.error('Auth action failed:', err);
+      setError('Unable to complete request. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -234,9 +273,43 @@ const Login = () => {
               variants={item}
               className="lp-card-header"
             >
-              <h2>Welcome back</h2>
-              <p>Sign in to your admin portal</p>
+              <h2>
+                {passwordRecovery
+                  ? 'Set your password'
+                  : forgotMode
+                  ? 'Reset password'
+                  : 'Welcome back'}
+              </h2>
+              <p>
+                {passwordRecovery
+                  ? 'Enter a new password for your staff account'
+                  : forgotMode
+                  ? 'We will email you a password reset link'
+                  : 'Sign in to your admin portal'}
+              </p>
             </motion.div>
+
+            {/* Info Banner */}
+            <AnimatePresence>
+              {infoMsg && (
+                <motion.div
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    color: '#065f46',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    borderRadius: 8,
+                    padding: '10px 12px',
+                    fontSize: 13,
+                    marginBottom: 14,
+                  }}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                >
+                  {infoMsg}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Error Banner */}
             <AnimatePresence>
@@ -266,134 +339,187 @@ const Login = () => {
               )}
             </AnimatePresence>
 
-            {/* Login Form */}
+            {/* Login / Reset / Recovery Form */}
             <form onSubmit={handleSubmit}>
-
-              {/* Username */}
-              <motion.div
-                variants={item}
-                className={`lp-field${userFocus || username ? ' lp-field-active' : ''
-                  }`}
-              >
-                <label className="lp-label">
-                  Username
-                </label>
-
-                <div className="lp-input-wrap">
-
-                  <span className="lp-input-icon">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                  </span>
-
-                  <input
-                    type="text"
-                    className="lp-input"
-                    placeholder="Enter your username"
-                    value={username}
-                    onChange={e => {
-                      setUsername(e.target.value);
-                      setError('');
-                    }}
-                    onFocus={() => setUserFocus(true)}
-                    onBlur={() => setUserFocus(false)}
-                    autoComplete="username"
-                    required
-                  />
-
-                </div>
-
-                <div className="lp-field-bar" />
-              </motion.div>
-
-              {/* Password */}
-              <motion.div
-                variants={item}
-                className={`lp-field${passFocus || password ? ' lp-field-active' : ''
-                  }`}
-              >
-                <label className="lp-label">
-                  Password
-                </label>
-
-                <div className="lp-input-wrap">
-
-                  <span className="lp-input-icon">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <rect x="3" y="11" width="18" height="11" rx="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                  </span>
-
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    className="lp-input"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={e => {
-                      setPassword(e.target.value);
-                      setError('');
-                    }}
-                    onFocus={() => setPassFocus(true)}
-                    onBlur={() => setPassFocus(false)}
-                    autoComplete="current-password"
-                    required
-                  />
-
-                  <button
-                    type="button"
-                    className="lp-eye"
-                    onClick={() => setShowPass(s => !s)}
-                    tabIndex={-1}
-                    aria-label="Toggle password visibility"
+              {passwordRecovery ? (
+                <>
+                  <motion.div
+                    variants={item}
+                    className={`lp-field${passFocus || newPassword ? ' lp-field-active' : ''}`}
                   >
-                    {showPass ? (
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </svg>
-                    ) : (
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                      >
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    )}
-                  </button>
+                    <label className="lp-label">New Password</label>
+                    <div className="lp-input-wrap">
+                      <input
+                        type={showPass ? 'text' : 'password'}
+                        className="lp-input"
+                        placeholder="Minimum 8 characters"
+                        value={newPassword}
+                        onChange={e => {
+                          setNewPassword(e.target.value);
+                          setError('');
+                        }}
+                        onFocus={() => setPassFocus(true)}
+                        onBlur={() => setPassFocus(false)}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </div>
+                    <div className="lp-field-bar" />
+                  </motion.div>
 
-                </div>
+                  <motion.div
+                    variants={item}
+                    className={`lp-field${confirmPassword ? ' lp-field-active' : ''}`}
+                  >
+                    <label className="lp-label">Confirm Password</label>
+                    <div className="lp-input-wrap">
+                      <input
+                        type={showPass ? 'text' : 'password'}
+                        className="lp-input"
+                        placeholder="Re-enter your password"
+                        value={confirmPassword}
+                        onChange={e => {
+                          setConfirmPassword(e.target.value);
+                          setError('');
+                        }}
+                        autoComplete="new-password"
+                        required
+                      />
+                    </div>
+                    <div className="lp-field-bar" />
+                  </motion.div>
+                </>
+              ) : (
+                <>
+                  {/* Username */}
+                  <motion.div
+                    variants={item}
+                    className={`lp-field${userFocus || username ? ' lp-field-active' : ''
+                      }`}
+                  >
+                    <label className="lp-label">
+                      Username
+                    </label>
 
-                <div className="lp-field-bar" />
-              </motion.div>
+                    <div className="lp-input-wrap">
+
+                      <span className="lp-input-icon">
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                      </span>
+
+                      <input
+                        type="text"
+                        className="lp-input"
+                        placeholder="Enter your username"
+                        value={username}
+                        onChange={e => {
+                          setUsername(e.target.value);
+                          setError('');
+                        }}
+                        onFocus={() => setUserFocus(true)}
+                        onBlur={() => setUserFocus(false)}
+                        autoComplete="username"
+                        required
+                      />
+
+                    </div>
+
+                    <div className="lp-field-bar" />
+                  </motion.div>
+
+                  {!forgotMode && (
+                    /* Password */
+                    <motion.div
+                      variants={item}
+                      className={`lp-field${passFocus || password ? ' lp-field-active' : ''
+                        }`}
+                    >
+                      <label className="lp-label">
+                        Password
+                      </label>
+
+                      <div className="lp-input-wrap">
+
+                        <span className="lp-input-icon">
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          >
+                            <rect x="3" y="11" width="18" height="11" rx="2" />
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                          </svg>
+                        </span>
+
+                        <input
+                          type={showPass ? 'text' : 'password'}
+                          className="lp-input"
+                          placeholder="Enter your password"
+                          value={password}
+                          onChange={e => {
+                            setPassword(e.target.value);
+                            setError('');
+                          }}
+                          onFocus={() => setPassFocus(true)}
+                          onBlur={() => setPassFocus(false)}
+                          autoComplete="current-password"
+                          required
+                        />
+
+                        <button
+                          type="button"
+                          className="lp-eye"
+                          onClick={() => setShowPass(s => !s)}
+                          tabIndex={-1}
+                          aria-label="Toggle password visibility"
+                        >
+                          {showPass ? (
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                            >
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                              <line x1="1" y1="1" x2="23" y2="23" />
+                            </svg>
+                          ) : (
+                            <svg
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                            >
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          )}
+                        </button>
+
+                      </div>
+
+                      <div className="lp-field-bar" />
+                    </motion.div>
+                  )}
+                </>
+              )}
 
               {/* Submit Button */}
               <motion.button
@@ -417,11 +543,15 @@ const Login = () => {
                     animate={{ scale: 1 }}
                     className="lp-check"
                   >
-                    ✓ Signed In
+                    ✓ {passwordRecovery ? 'Password Updated' : 'Signed In'}
                   </motion.span>
                 ) : (
                   <span className="lp-btn-text">
-                    Sign In
+                    {passwordRecovery
+                      ? 'Save Password'
+                      : forgotMode
+                      ? 'Send Reset Link'
+                      : 'Sign In'}
 
                     <svg
                       width="16"
@@ -438,6 +568,45 @@ const Login = () => {
                 )}
 
               </motion.button>
+
+              <div style={{ marginTop: 12, textAlign: 'center' }}>
+                {passwordRecovery ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPasswordRecovery(false);
+                      setError('');
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--teal, #1A6B72)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Back to Sign In
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(m => !m);
+                      setError('');
+                      setInfoMsg('');
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--teal, #1A6B72)',
+                      fontSize: 13,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {forgotMode ? 'Back to Sign In' : 'Forgot password?'}
+                  </button>
+                )}
+              </div>
 
             </form>
 

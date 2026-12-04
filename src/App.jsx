@@ -20,9 +20,17 @@ import './pages/Sales/Sales.css';
 
 // Protected App Container
 const MainApp = () => {
-  const { user } = useAuth();
+  const { user, authLoading, passwordRecovery } = useAuth();
 
-  if (!user) {
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--teal, #1A6B72)' }}>
+        Loading session...
+      </div>
+    );
+  }
+
+  if (!user || passwordRecovery) {
     return <Login />;
   }
 
