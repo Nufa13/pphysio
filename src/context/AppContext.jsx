@@ -4,42 +4,8 @@ import { generateId } from '../utils/format';
 
 const AppContext = createContext(null);
 
-// Default sales entries (linked to completed appointments)
-const defaultSales = [
-  {
-    id: generateId(),
-    saleId: 'SAL-001',
-    clientId: 'PP-001',
-    clientName: 'Kamal Perera',
-    amount: 3500,
-    date: '2025-11-20',
-    sessionType: 'Physiotherapy Session',
-    notes: 'Lower back exercise program – session 3',
-    appointmentId: 'APT-005',
-  },
-  {
-    id: generateId(),
-    saleId: 'SAL-002',
-    clientId: 'PP-005',
-    clientName: 'Ruwan Dissanayake',
-    amount: 2000,
-    date: '2025-11-21',
-    sessionType: 'Follow-up',
-    notes: 'Ankle progress check',
-    appointmentId: 'APT-004',
-  },
-  {
-    id: generateId(),
-    saleId: 'SAL-003',
-    clientId: 'PP-002',
-    clientName: 'Priya Jayasinghe',
-    amount: 5000,
-    date: '2025-11-22',
-    sessionType: 'Assessment',
-    notes: 'Initial knee assessment',
-    appointmentId: '',
-  },
-];
+// Default sales entries
+const defaultSales = [];
 
 export const AppProvider = ({ children }) => {
   const [clients, setClients] = useState(defaultClients);
