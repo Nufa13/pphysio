@@ -98,7 +98,7 @@ const Login = () => {
     setError,
   } = useAuth();
 
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -155,14 +155,14 @@ const Login = () => {
       }
 
       if (forgotMode) {
-        const ok = await requestPasswordReset(username);
+        const ok = await requestPasswordReset(email);
         if (ok) {
           setInfoMsg('Password reset link sent to your registered email.');
         }
         return;
       }
 
-      const ok = await login(username, password);
+      const ok = await login(email, password);
 
       if (ok) {
         setSuccess(true);
@@ -391,14 +391,14 @@ const Login = () => {
                 </>
               ) : (
                 <>
-                  {/* Username */}
+                  {/* Email */}
                   <motion.div
                     variants={item}
-                    className={`lp-field${userFocus || username ? ' lp-field-active' : ''
+                    className={`lp-field${userFocus || email ? ' lp-field-active' : ''
                       }`}
                   >
                     <label className="lp-label">
-                      Username
+                      Email
                     </label>
 
                     <div className="lp-input-wrap">
@@ -412,23 +412,23 @@ const Login = () => {
                           stroke="currentColor"
                           strokeWidth="2"
                         >
-                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                          <circle cx="12" cy="7" r="4" />
+                          <rect x="2" y="4" width="20" height="16" rx="2" />
+                          <path d="m22 7-10 6L2 7" />
                         </svg>
                       </span>
 
                       <input
-                        type="text"
+                        type="email"
                         className="lp-input"
-                        placeholder="Enter your username"
-                        value={username}
+                        placeholder="Enter your email"
+                        value={email}
                         onChange={e => {
-                          setUsername(e.target.value);
+                          setEmail(e.target.value);
                           setError('');
                         }}
                         onFocus={() => setUserFocus(true)}
                         onBlur={() => setUserFocus(false)}
-                        autoComplete="username"
+                        autoComplete="email"
                         required
                       />
 

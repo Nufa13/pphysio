@@ -91,40 +91,18 @@ export const AuthProvider = ({ children }) => {
     };
   }, [loadStaffProfile]);
 
-  const resolveUsernameToEmail = async (username) => {
-    const clean = String(username ?? '').trim();
+  const normalizeEmail = (email) => {
+    const clean = String(email ?? '').trim().toLowerCase();
     if (!clean) {
-      throw new Error('Please enter your username.');
+      throw new Error('Please enter your email address.');
     }
-
-    const { data, error: fnErr } = await supabase.functions.invoke('resolve-username', {
-      body: { username: clean },
-    });
-
-    if (fnErr) {
-      let msg = fnErr.message || 'Unable to verify username.';
-      try {
-        if (fnErr.context && typeof fnErr.context.json === 'function') {
-          const errBody = await fnErr.context.json();
-          if (errBody?.error) msg = errBody.error;
-        }
-      } catch {
-        // Fallback to default message
-      }
-      throw new Error(msg);
-    }
-
-    if (!data?.email) {
-      throw new Error(data?.error || 'Invalid username or password.');
-    }
-
-    return data.email;
+    return clean;
   };
 
-  const login = async (username, password) => {
+  const login = async (email, password) => {
     setError('');
     try {
-      const resolvedEmail = await resolveUsernameToEmail(username);
+      const resolvedEmail = normalizeEmail(email);
 
       const { data, error: signInErr } = await supabase.auth.signInWithPassword({
         email: resolvedEmail,
@@ -132,14 +110,14 @@ export const AuthProvider = ({ children }) => {
       });
 
       if (signInErr) {
-        setError('Invalid username or password.');
+        setError('Invalid email or password.');
         return false;
       }
 
       const profile = await loadStaffProfile(data.session);
       return Boolean(profile);
     } catch (err) {
-      setError(err.message || 'Invalid username or password.');
+      setError(err.message || 'Invalid email or password.');
       return false;
     }
   };
@@ -151,10 +129,10 @@ export const AuthProvider = ({ children }) => {
     setError('');
   };
 
-  const requestPasswordReset = async (username) => {
+  const requestPasswordReset = async (email) => {
     setError('');
     try {
-      const resolvedEmail = await resolveUsernameToEmail(username);
+      const resolvedEmail = normalizeEmail(email);
       const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
         resolvedEmail,
