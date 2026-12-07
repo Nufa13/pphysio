@@ -553,30 +553,45 @@ export const AppProvider = ({ children }) => {
     };
 
     let savedTreatment = null;
-    if (existingTreatment) {
-      const { data, error } = await supabase
+
+    const writeTreatment = async (payload) => {
+      if (existingTreatment) {
+        return supabase
+          .from('treatment_records')
+          .update(payload)
+          .eq('id', existingTreatment.id)
+          .select()
+          .single();
+      }
+      return supabase
         .from('treatment_records')
-        .update(treatmentPayload)
-        .eq('id', existingTreatment.id)
+        .insert(payload)
         .select()
         .single();
-      if (error) {
-        reportError('Could not save treatment notes', error);
-        throw error;
-      }
-      savedTreatment = toTreatmentRecord(data);
+    };
+
+    let result = await writeTreatment(treatmentPayload);
+
+    // If the database migration has not added the new `prescription` column
+    // yet, retry without it instead of losing the whole session note.
+    if (
+      result.error &&
+      (result.error.code === '42703' ||
+        String(result.error.message || '').toLowerCase().includes('prescription'))
+    ) {
+      const { prescription, ...fallback } = treatmentPayload;
+      result = await writeTreatment(fallback);
+    }
+
+    if (result.error) {
+      reportError('Could not save treatment notes', result.error);
+      throw result.error;
+    }
+
+    savedTreatment = toTreatmentRecord(result.data);
+    if (existingTreatment) {
       setTreatmentRecords(prev => prev.map(t => (t.id === savedTreatment.id ? savedTreatment : t)));
     } else {
-      const { data, error } = await supabase
-        .from('treatment_records')
-        .insert(treatmentPayload)
-        .select()
-        .single();
-      if (error) {
-        reportError('Could not save treatment notes', error);
-        throw error;
-      }
-      savedTreatment = toTreatmentRecord(data);
       setTreatmentRecords(prev => [...prev, savedTreatment]);
     }
 
