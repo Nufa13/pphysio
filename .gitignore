@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Nested clone of this repo (stray artifact)
+Peoples_Physio/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
