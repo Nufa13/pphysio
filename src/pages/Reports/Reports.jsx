@@ -3,7 +3,7 @@ import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/format';
-import { summarisePayments, inDateRange } from '../../utils/payments';
+import { summarisePayments, summarisePaymentsByHospital, inDateRange } from '../../utils/payments';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, PieChart, Pie, Cell, Legend,
@@ -91,7 +91,10 @@ const Reports = () => {
       if (!apt) return;
       if (!hospitalMatch(p.hospitalId || apt.hospitalId)) return;
 
-      const key = (p.paymentDate || apt.date || '').slice(0, 7);
+      const effectiveDate = p.paymentDate || apt.date || '';
+      if (!inDateRange(effectiveDate, range, customStart, customEnd)) return;
+
+      const key = effectiveDate.slice(0, 7);
       if (!key) return;
 
       months[key] = months[key] || { month: key, hospital: 0, personal: 0 };
@@ -109,7 +112,7 @@ const Reports = () => {
         ...row,
         label: new Date(`${row.month}-01`).toLocaleDateString('en-LK', { month: 'short', year: '2-digit' }),
       }));
-  }, [safePayments, safeAppointments, hospitalFilter]);
+  }, [safePayments, safeAppointments, hospitalFilter, range, customStart, customEnd]);
 
   // Daily patient count (last 14 days, filtered by hospital)
   const dailyData = useMemo(() => {
@@ -192,47 +195,18 @@ const Reports = () => {
       }));
   }, [filteredAppointments]);
 
-  const hospitalRows = useMemo(() => {
-    const aptById = new Map(safeAppointments.map((a) => [a.id, a]));
+  const hospitalBreakdown = useMemo(
+    () => summarisePaymentsByHospital(
+      safePayments,
+      safeAppointments,
+      safeHospitals,
+      safeClients,
+      { hospitalId: hospitalFilter, range, customStart, customEnd }
+    ),
+    [safePayments, safeAppointments, safeHospitals, safeClients, hospitalFilter, range, customStart, customEnd]
+  );
 
-    const rows = safeHospitals.map((h) => ({
-      id: h.id,
-      name: h.name,
-      registered: safeClients.filter((c) => c.registrationHospitalId === h.id).length,
-      completed: safeAppointments.filter(
-        (a) => a.hospitalId === h.id && a.status === 'Completed'
-      ).length,
-      hospital: 0,
-      personal: 0,
-      pending: 0,
-    }));
-
-    const byId = new Map(rows.map((r) => [r.id, r]));
-
-    safePayments.forEach((p) => {
-      const apt = aptById.get(p.appointmentId);
-      if (!apt) return;
-
-      const hospitalId = p.hospitalId || apt.hospitalId;
-      if (hospitalFilter !== 'all' && hospitalId !== hospitalFilter) return;
-
-      const date = p.paymentDate || apt.date;
-      if (!inDateRange(date, range, customStart, customEnd)) return;
-
-      const bucket = byId.get(hospitalId);
-      if (!bucket) return;
-
-      const amount = Number(p.amount) || 0;
-      if (p.kind === 'hospital') {
-        if (p.status === 'Paid') bucket.hospital += amount;
-        else bucket.pending += amount;
-      } else if (p.kind === 'personal') {
-        if (p.status === 'Paid') bucket.personal += amount;
-      }
-    });
-
-    return rows;
-  }, [safePayments, safeHospitals, safeClients, safeAppointments, hospitalFilter, range, customStart, customEnd]);
+  const hospitalRows = hospitalBreakdown.rows;
 
   const tooltipStyle = {
     backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
@@ -430,33 +404,51 @@ const Reports = () => {
         </div>
 
         {/* Hospital-wise table */}
-        <div className="card">
-          <h3 style={{ marginBottom: 16, color: 'var(--teal)' }}>Hospital-wise Summary</h3>
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <h3 style={{ marginBottom: 4, color: 'var(--teal)' }}>Hospital-wise Summary</h3>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 14 }}>
+            Registered patients are all-time · sessions and amounts follow the selected
+            hospital and date range. Hospital charges and my payments are never combined.
+          </p>
           <div className="table-container">
             <table>
               <thead>
                 <tr>
                   <th>Hospital</th>
-                  <th>Patients</th>
+                  <th>Registered</th>
                   <th>Completed</th>
                   <th>Hospital Charges</th>
                   <th>My Payment</th>
                   <th>Hospital Pending</th>
+                  <th>My Pending</th>
+                  <th>Total Collected</th>
                 </tr>
               </thead>
               <tbody>
                 {hospitalRows.length === 0 ? (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No data yet.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No data yet.</td></tr>
                 ) : hospitalRows.map((row) => (
                   <tr key={row.id}>
                     <td style={{ fontWeight: 600 }}>{row.name}</td>
                     <td>{row.registered}</td>
                     <td>{row.completed}</td>
-                    <td style={{ color: 'var(--teal)', fontWeight: 600 }}>{formatCurrency(row.hospital)}</td>
-                    <td style={{ color: 'var(--gold, #C9A227)', fontWeight: 600 }}>{formatCurrency(row.personal)}</td>
-                    <td style={{ color: 'var(--orange)' }}>{formatCurrency(row.pending)}</td>
+                    <td style={{ color: 'var(--teal)', fontWeight: 600 }}>{formatCurrency(row.hospitalCollected)}</td>
+                    <td style={{ color: 'var(--gold, #C9A227)', fontWeight: 600 }}>{formatCurrency(row.personalCollected)}</td>
+                    <td style={{ color: 'var(--orange)' }}>{formatCurrency(row.hospitalPending)}</td>
+                    <td style={{ color: 'var(--orange)' }}>{formatCurrency(row.personalPending)}</td>
+                    <td style={{ fontWeight: 700 }}>{formatCurrency(row.totalCollected)}</td>
                   </tr>
                 ))}
+                <tr style={{ background: 'var(--bg-subtle)', fontWeight: 700 }}>
+                  <td style={{ borderTop: '2px solid var(--border-color)' }}>All Hospitals</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)' }}>{hospitalBreakdown.totals.registered}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)' }}>{hospitalBreakdown.totals.completed}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)', color: 'var(--teal)' }}>{formatCurrency(hospitalBreakdown.totals.hospitalCollected)}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)', color: 'var(--gold, #C9A227)' }}>{formatCurrency(hospitalBreakdown.totals.personalCollected)}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)', color: 'var(--orange)' }}>{formatCurrency(hospitalBreakdown.totals.hospitalPending)}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)', color: 'var(--orange)' }}>{formatCurrency(hospitalBreakdown.totals.personalPending)}</td>
+                  <td style={{ borderTop: '2px solid var(--border-color)' }}>{formatCurrency(hospitalBreakdown.totals.totalCollected)}</td>
+                </tr>
               </tbody>
             </table>
           </div>

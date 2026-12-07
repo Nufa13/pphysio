@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate, formatTime } from '../../utils/format';
-import { summarisePayments } from '../../utils/payments';
+import { summarisePayments, summarisePaymentsByHospital, sessionPaymentRows } from '../../utils/payments';
 import {
   Users, CalendarDays, CheckCircle, Clock,
   DollarSign, AlertCircle, ArrowRight, TrendingUp,
@@ -28,6 +28,16 @@ const StatCard = ({ label, value, icon: Icon, color, sub, onClick }) => (
       {sub && <div className="stat-sub">{sub}</div>}
     </div>
   </div>
+);
+
+const PAYMENT_BADGE = {
+  Paid: 'badge-green',
+  Pending: 'badge-orange',
+  Partial: 'badge-blue',
+};
+
+const PaymentBadge = ({ status }) => (
+  <span className={`badge ${PAYMENT_BADGE[status] || 'badge-blue'}`}>{status}</span>
 );
 
 const Dashboard = () => {
@@ -69,6 +79,25 @@ const Dashboard = () => {
     [sessionPayments, appointments, hospitalFilter]
   );
 
+  // All hospitals always listed separately (All / JMH / Lifeline).
+  const hospitalBreakdown = useMemo(
+    () => summarisePaymentsByHospital(
+      sessionPayments,
+      appointments,
+      safeHospitals,
+      clients,
+      { hospitalId: 'all', range: revenueFilter, customStart, customEnd }
+    ),
+    [sessionPayments, appointments, safeHospitals, clients, revenueFilter, customStart, customEnd]
+  );
+
+  const recentPaymentRows = useMemo(
+    () => sessionPaymentRows(sessionPayments, appointments).slice(0, 6),
+    [sessionPayments, appointments]
+  );
+
+  const legacySalesTotal = sales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+
   // Revenue label
   const revLabel = {
     today: "Today's Payments", week: 'This Week', month: 'This Month',
@@ -82,10 +111,7 @@ const Dashboard = () => {
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
     .slice(0, 6);
 
-  // Recent sales (legacy ledger)
-  const recentSales = [...sales]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 5);
+  // Recent session payments are computed from session_payments above.
 
   const statusColor = {
     Confirmed: 'badge-teal', Completed: 'badge-green',
@@ -146,6 +172,10 @@ const Dashboard = () => {
               Total collected {formatCurrency(summary.totalCollected)} ·
               Outstanding {formatCurrency(summary.totalOutstanding)}
             </div>
+            <div className="revenue-amount-note" style={{ marginTop: 2 }}>
+              Every payment added from <strong>Sales &amp; Payments</strong> appears here
+              automatically, split into hospital and personal amounts.
+            </div>
           </div>
 
           {/* Filter tabs */}
@@ -195,6 +225,75 @@ const Dashboard = () => {
             <span>Session Payments</span>
             <strong>{summary.recordCount} records</strong>
           </div>
+        </div>
+      </div>
+
+      {/* ── Hospital-wise breakdown ── */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="dash-card-header">
+          <h2>Hospital-wise Payments — {revLabel}</h2>
+          <span style={{ fontSize: 12, color: 'var(--gray-500)' }}>
+            Registered patients are all-time · payments follow the selected dates
+          </span>
+        </div>
+        <div className="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Hospital</th>
+                <th>Registered Patients</th>
+                <th>Completed Sessions</th>
+                <th>Hospital Charges</th>
+                <th>My Payment</th>
+                <th>Outstanding</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hospitalBreakdown.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                    No hospitals found. Run the migration SQL to create them.
+                  </td>
+                </tr>
+              ) : hospitalBreakdown.rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className={hospitalFilter === row.id ? 'dash-row-active' : ''}
+                >
+                  <td style={{ fontWeight: 700 }}>{row.name}</td>
+                  <td>{row.registered}</td>
+                  <td>{row.completed}</td>
+                  <td style={{ color: 'var(--teal)', fontWeight: 700 }}>
+                    {formatCurrency(row.hospitalCollected)}
+                    {row.hospitalPending > 0 && (
+                      <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--orange)' }}>
+                        Pending {formatCurrency(row.hospitalPending)}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ color: 'var(--gold, #C9A227)', fontWeight: 700 }}>
+                    {formatCurrency(row.personalCollected)}
+                    {row.personalPending > 0 && (
+                      <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--orange)' }}>
+                        Pending {formatCurrency(row.personalPending)}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ color: 'var(--orange)', fontWeight: 600 }}>
+                    {formatCurrency(row.totalPending)}
+                  </td>
+                </tr>
+              ))}
+              <tr className="dash-row-total">
+                <td>All Hospitals</td>
+                <td>{hospitalBreakdown.totals.registered}</td>
+                <td>{hospitalBreakdown.totals.completed}</td>
+                <td>{formatCurrency(hospitalBreakdown.totals.hospitalCollected)}</td>
+                <td>{formatCurrency(hospitalBreakdown.totals.personalCollected)}</td>
+                <td>{formatCurrency(hospitalBreakdown.totals.totalPending)}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -294,28 +393,52 @@ const Dashboard = () => {
 
         {/* Right column */}
         <div className="dash-card-narrow" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Recent Sales (legacy ledger) */}
+          {/* Recent session payments (hospital + personal per session) */}
           <div className="card">
             <div className="dash-card-header">
-              <h2>Recent Payments Ledger</h2>
+              <h2>Recent Session Payments</h2>
               <button className="btn btn-outline btn-sm" onClick={() => navigate('/sales')}>
                 All <ArrowRight size={13} />
               </button>
             </div>
-            {recentSales.length === 0 ? (
-              <p style={{ color: 'var(--gray-400)', fontSize: 13 }}>No payments recorded.</p>
+            {recentPaymentRows.length === 0 ? (
+              <p style={{ color: 'var(--gray-400)', fontSize: 13 }}>
+                No session payments recorded yet.
+              </p>
             ) : (
               <div className="recent-sales-list">
-                {recentSales.map(s => (
-                  <div key={s.id} className="rs-row">
-                    <div className="rs-avatar">{s.clientName.split(' ').map(w => w[0]).join('').slice(0, 2)}</div>
-                    <div className="rs-info">
-                      <span className="rs-name">{s.clientName}</span>
-                      <span className="rs-date">{formatDate(s.date)} · {s.sessionType}</span>
+                {recentPaymentRows.map((row) => (
+                  <div key={row.appointment.id} className="rs-row">
+                    <div className="rs-avatar">
+                      {(row.appointment.clientName || '?').split(' ').map((w) => w[0]).join('').slice(0, 2)}
                     </div>
-                    <span className="rs-amount">{formatCurrency(s.amount)}</span>
+                    <div className="rs-info">
+                      <span className="rs-name">{row.appointment.clientName}</span>
+                      <span className="rs-date">
+                        {formatDate(row.appointment.date)} · {formatCurrency(row.total)}
+                      </span>
+                      <span className="rs-date">
+                        Hospital {formatCurrency(row.hospital?.amount || 0)} · My{' '}
+                        {formatCurrency(row.personal?.amount || 0)}
+                      </span>
+                    </div>
+                    <PaymentBadge
+                      status={
+                        row.pending === 0
+                          ? 'Paid'
+                          : row.paid === 0
+                            ? 'Pending'
+                            : 'Partial'
+                      }
+                    />
                   </div>
                 ))}
+              </div>
+            )}
+            {sales.length > 0 && (
+              <div className="revenue-amount-note" style={{ marginTop: 10 }}>
+                Legacy ledger: {formatCurrency(legacySalesTotal)} ({sales.length} old
+                records, shown separately).
               </div>
             )}
           </div>

@@ -124,6 +124,183 @@ export const sessionNumberFor = (appointment, allAppointments = []) => {
   return index === -1 ? null : index + 1;
 };
 
+// Full per-hospital breakdown used by Dashboard + Reports.
+// Registered patients are all-time; sessions and money respect the date range.
+export const summarisePaymentsByHospital = (
+  sessionPayments = [],
+  appointments = [],
+  hospitals = [],
+  clients = [],
+  { hospitalId = 'all', range = 'all', customStart = '', customEnd = '' } = {}
+) => {
+  const aptById = new Map(appointments.map((a) => [a.id, a]));
+
+  const rows = hospitals.map((h) => ({
+    id: h.id,
+    name: h.name,
+    registered: clients.filter((c) => c.registrationHospitalId === h.id).length,
+    completed: 0,
+    hospitalCollected: 0,
+    personalCollected: 0,
+    hospitalPending: 0,
+    personalPending: 0,
+    totalCollected: 0,
+    totalPending: 0,
+  }));
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+
+  appointments.forEach((a) => {
+    if (hospitalId !== 'all' && a.hospitalId !== hospitalId) return;
+    if (a.status !== 'Completed') return;
+    if (!inDateRange(a.date, range, customStart, customEnd)) return;
+    const row = byId.get(a.hospitalId);
+    if (row) row.completed += 1;
+  });
+
+  sessionPayments.forEach((p) => {
+    const apt = aptById.get(p.appointmentId);
+    if (!apt) return;
+
+    const resolvedHospital = p.hospitalId || apt.hospitalId;
+    if (hospitalId !== 'all' && resolvedHospital !== hospitalId) return;
+    if (!inDateRange(paymentEffectiveDate(p, apt), range, customStart, customEnd)) return;
+
+    const row = byId.get(resolvedHospital);
+    if (!row) return;
+
+    const amount = toNumber(p.amount);
+    if (p.kind === 'hospital') {
+      if (isPaidStatus(p.status)) row.hospitalCollected += amount;
+      else row.hospitalPending += amount;
+    } else if (p.kind === 'personal') {
+      if (isPaidStatus(p.status)) row.personalCollected += amount;
+      else row.personalPending += amount;
+    }
+  });
+
+  rows.forEach((row) => {
+    row.hospitalCollected = round2(row.hospitalCollected);
+    row.personalCollected = round2(row.personalCollected);
+    row.hospitalPending = round2(row.hospitalPending);
+    row.personalPending = round2(row.personalPending);
+    row.totalCollected = round2(row.hospitalCollected + row.personalCollected);
+    row.totalPending = round2(row.hospitalPending + row.personalPending);
+  });
+
+  const visibleRows = hospitalId === 'all'
+    ? rows
+    : rows.filter((r) => r.id === hospitalId);
+
+  const totals = visibleRows.reduce((acc, row) => ({
+    registered: acc.registered + row.registered,
+    completed: acc.completed + row.completed,
+    hospitalCollected: round2(acc.hospitalCollected + row.hospitalCollected),
+    personalCollected: round2(acc.personalCollected + row.personalCollected),
+    hospitalPending: round2(acc.hospitalPending + row.hospitalPending),
+    personalPending: round2(acc.personalPending + row.personalPending),
+    totalCollected: round2(acc.totalCollected + row.totalCollected),
+    totalPending: round2(acc.totalPending + row.totalPending),
+  }), {
+    registered: 0,
+    completed: 0,
+    hospitalCollected: 0,
+    personalCollected: 0,
+    hospitalPending: 0,
+    personalPending: 0,
+    totalCollected: 0,
+    totalPending: 0,
+  });
+
+  return { rows: visibleRows, totals };
+};
+
+// Patient-level split totals, used by Patient History.
+export const summariseClientPayments = (sessionPayments = [], clientId = '') => {
+  const totals = {
+    hospitalBilled: 0,
+    personalBilled: 0,
+    hospitalPaid: 0,
+    personalPaid: 0,
+    hospitalPending: 0,
+    personalPending: 0,
+    totalPaid: 0,
+    totalPending: 0,
+    recordCount: 0,
+  };
+
+  sessionPayments
+    .filter((p) => p.clientId === clientId)
+    .forEach((p) => {
+      const amount = toNumber(p.amount);
+      totals.recordCount += 1;
+
+      if (p.kind === 'hospital') {
+        totals.hospitalBilled += amount;
+        if (isPaidStatus(p.status)) totals.hospitalPaid += amount;
+        else totals.hospitalPending += amount;
+      } else if (p.kind === 'personal') {
+        totals.personalBilled += amount;
+        if (isPaidStatus(p.status)) totals.personalPaid += amount;
+        else totals.personalPending += amount;
+      }
+    });
+
+  Object.keys(totals).forEach((key) => {
+    if (key !== 'recordCount') totals[key] = round2(totals[key]);
+  });
+  totals.totalPaid = round2(totals.hospitalPaid + totals.personalPaid);
+  totals.totalPending = round2(totals.hospitalPending + totals.personalPending);
+
+  return totals;
+};
+
+// One row per session that has split payments, newest first.
+// Used by the Sales & Payments page.
+export const sessionPaymentRows = (sessionPayments = [], appointments = []) => {
+  const aptById = new Map(appointments.map((a) => [a.id, a]));
+  const grouped = new Map();
+
+  sessionPayments.forEach((p) => {
+    const apt = aptById.get(p.appointmentId);
+    if (!apt) return;
+
+    if (!grouped.has(p.appointmentId)) {
+      grouped.set(p.appointmentId, {
+        appointment: apt,
+        hospital: null,
+        personal: null,
+        total: 0,
+        paid: 0,
+        pending: 0,
+        hospitalId: p.hospitalId || apt.hospitalId || '',
+        date: p.paymentDate || apt.date || '',
+      });
+    }
+
+    const row = grouped.get(p.appointmentId);
+    if (p.kind === 'hospital') row.hospital = p;
+    else if (p.kind === 'personal') row.personal = p;
+
+    const amount = toNumber(p.amount);
+    row.total += amount;
+    if (isPaidStatus(p.status)) row.paid += amount;
+    else row.pending += amount;
+  });
+
+  return Array.from(grouped.values())
+    .map((row) => ({
+      ...row,
+      total: round2(row.total),
+      paid: round2(row.paid),
+      pending: round2(row.pending),
+    }))
+    .sort((a, b) =>
+      String(b.date || '').localeCompare(String(a.date || '')) ||
+      String(b.appointment.date || '').localeCompare(String(a.appointment.date || ''))
+    );
+};
+
 export const hospitalRevenueByHospital = (sessionPayments, hospitals) => {
   const byHospital = new Map();
   hospitals.forEach((h) => {

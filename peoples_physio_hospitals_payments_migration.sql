@@ -118,6 +118,12 @@ create index if not exists idx_session_payments_status
   on public.session_payments(status);
 
 -- ============================================================================
+-- 5B. TREATMENT RECORDS: free-text prescription / condition notes per session
+-- ============================================================================
+alter table public.treatment_records
+  add column if not exists prescription text;
+
+-- ============================================================================
 -- 6. UPDATED_AT TRIGGERS
 -- ============================================================================
 drop trigger if exists trg_hospitals_updated_at on public.hospitals;

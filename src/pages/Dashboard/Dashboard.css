@@ -111,6 +111,11 @@
 .rs-date { display: block; font-size: 11px; color: var(--text-muted); }
 .rs-amount { font-size: 13px; font-weight: 700; color: var(--green); white-space: nowrap; }
 
+/* Hospital breakdown table highlights */
+.dash-row-active { background: var(--teal-light); }
+.dash-row-total { background: var(--bg-subtle); font-weight: 700; }
+.dash-row-total td { border-top: 2px solid var(--border-color); }
+
 /* Status breakdown */
 .status-breakdown { display: flex; flex-direction: column; gap: 10px; }
 .status-row { display: flex; align-items: center; gap: 10px; }

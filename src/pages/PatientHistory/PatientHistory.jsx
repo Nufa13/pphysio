@@ -12,6 +12,7 @@ import {
 import {
   round2,
   sessionNumberFor,
+  summariseClientPayments,
 } from '../../utils/payments';
 import {
   Search,
@@ -25,6 +26,7 @@ import {
   X,
   Save,
   ArrowLeft,
+  Receipt,
 } from 'lucide-react';
 import './PatientHistory.css';
 
@@ -84,6 +86,7 @@ const SessionDetail = ({
 
   const [treatmentForm, setTreatmentForm] = useState({
     condition: treatment?.chiefComplaint || client?.condition || '',
+    prescription: treatment?.prescription || '',
     treatmentGiven: treatment?.treatmentGiven || '',
     exercises: treatment?.exercisesPrescribed || '',
     progressNotes: treatment?.progressNotes || '',
@@ -183,6 +186,7 @@ const SessionDetail = ({
         appointment: current,
         treatment: {
           condition: treatmentForm.condition,
+          prescription: treatmentForm.prescription,
           treatmentGiven: treatmentForm.treatmentGiven,
           exercises: treatmentForm.exercises,
           progressNotes: treatmentForm.progressNotes,
@@ -262,6 +266,17 @@ const SessionDetail = ({
           value={treatmentForm.condition}
           onChange={(e) => setTreatment('condition', e.target.value)}
           placeholder="e.g. Lower Back Pain"
+        />
+      </div>
+
+      <div className="form-group">
+        <label>Prescription / Condition Notes</label>
+        <textarea
+          className="form-control"
+          rows={3}
+          value={treatmentForm.prescription}
+          onChange={(e) => setTreatment('prescription', e.target.value)}
+          placeholder="Type the condition and prescription, e.g. Lumbar disc bulge — prescribe hot pack, core strengthening, avoid lifting..."
         />
       </div>
 
@@ -578,31 +593,25 @@ const PatientHistory = () => {
 
   const completedCount = clientAppointments.filter((a) => a.status === 'Completed').length;
 
-  const paymentTotals = useMemo(() => {
-    if (!client) {
-      return {
-        hospital: 0, personal: 0,
-        hospitalPending: 0, personalPending: 0,
-      };
-    }
-
+  const clientPayments = useMemo(() => {
+    if (!client) return [];
     return sessionPayments
       .filter((p) => p.clientId === client.clientId)
-      .reduce((acc, p) => {
-        const amount = Number(p.amount) || 0;
-        if (p.kind === 'hospital') {
-          acc.hospital += amount;
-          if (p.status !== 'Paid') acc.hospitalPending += amount;
-        } else if (p.kind === 'personal') {
-          acc.personal += amount;
-          if (p.status !== 'Paid') acc.personalPending += amount;
-        }
-        return acc;
-      }, {
-        hospital: 0, personal: 0,
-        hospitalPending: 0, personalPending: 0,
+      .map((p) => ({
+        ...p,
+        appointment: safeAppointments.find((a) => a.id === p.appointmentId) || null,
+      }))
+      .sort((a, b) => {
+        const dateA = a.paymentDate || a.appointment?.date || '';
+        const dateB = b.paymentDate || b.appointment?.date || '';
+        return String(dateB).localeCompare(String(dateA));
       });
-  }, [sessionPayments, client]);
+  }, [sessionPayments, safeAppointments, client]);
+
+  const paymentTotals = useMemo(
+    () => summariseClientPayments(sessionPayments, client?.clientId || ''),
+    [sessionPayments, client]
+  );
 
   const treatmentFor = (apt) =>
     treatmentRecords.find((t) => t.appointmentId === apt.appointmentId) || null;
@@ -786,27 +795,33 @@ const PatientHistory = () => {
 
               <div className="history-money-grid">
                 <div className="history-money">
-                  <span>Total Hospital Charges</span>
-                  <strong>{formatCurrency(paymentTotals.hospital)}</strong>
-                  <small>Outstanding {formatCurrency(paymentTotals.hospitalPending)}</small>
-                </div>
-                <div className="history-money">
-                  <span>Total My Payments</span>
-                  <strong>{formatCurrency(paymentTotals.personal)}</strong>
-                  <small>Outstanding {formatCurrency(paymentTotals.personalPending)}</small>
-                </div>
-                <div className="history-money">
-                  <span>Total Collected</span>
-                  <strong>
-                    {formatCurrency(
-                      (paymentTotals.hospital - paymentTotals.hospitalPending) +
-                      (paymentTotals.personal - paymentTotals.personalPending)
-                    )}
-                  </strong>
+                  <span>Hospital Charges</span>
+                  <strong>{formatCurrency(paymentTotals.hospitalBilled)}</strong>
                   <small>
-                    Outstanding {formatCurrency(
-                      paymentTotals.hospitalPending + paymentTotals.personalPending
-                    )}
+                    Collected {formatCurrency(paymentTotals.hospitalPaid)} ·
+                    Pending {formatCurrency(paymentTotals.hospitalPending)}
+                  </small>
+                </div>
+                <div className="history-money">
+                  <span>My Fees</span>
+                  <strong>{formatCurrency(paymentTotals.personalBilled)}</strong>
+                  <small>
+                    Collected {formatCurrency(paymentTotals.personalPaid)} ·
+                    Pending {formatCurrency(paymentTotals.personalPending)}
+                  </small>
+                </div>
+                <div className="history-money">
+                  <span>Paid by Patient</span>
+                  <strong>{formatCurrency(paymentTotals.totalPaid)}</strong>
+                  <small>
+                    of {formatCurrency(paymentTotals.hospitalBilled + paymentTotals.personalBilled)} billed
+                  </small>
+                </div>
+                <div className="history-money">
+                  <span>Balance Due</span>
+                  <strong>{formatCurrency(paymentTotals.totalPending)}</strong>
+                  <small>
+                    {paymentTotals.recordCount} payment record{paymentTotals.recordCount === 1 ? '' : 's'}
                   </small>
                 </div>
               </div>
@@ -870,6 +885,10 @@ const PatientHistory = () => {
                               <strong>{treatment?.chiefComplaint || client.condition || '—'}</strong>
                             </div>
                             <div>
+                              <span>Prescription</span>
+                              <strong>{treatment?.prescription || '—'}</strong>
+                            </div>
+                            <div>
                               <span>Treatment</span>
                               <strong>{treatment?.treatmentGiven || '—'}</strong>
                             </div>
@@ -902,6 +921,74 @@ const PatientHistory = () => {
                       </button>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Full payment history for this patient */}
+            <div className="card" style={{ marginTop: 16 }}>
+              <div className="history-timeline-head">
+                <h3>
+                  <Receipt size={16} /> Payment History ({clientPayments.length})
+                </h3>
+                <span>
+                  Paid {formatCurrency(paymentTotals.totalPaid)} ·
+                  Pending {formatCurrency(paymentTotals.totalPending)}
+                </span>
+              </div>
+
+              {clientPayments.length === 0 ? (
+                <div className="empty-state">
+                  <Receipt size={30} />
+                  <p>No session payments recorded for this patient yet.</p>
+                </div>
+              ) : (
+                <div className="table-container">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Session</th>
+                        <th>Hospital</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>Status</th>
+                        <th>Method</th>
+                        <th>Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {clientPayments.map((p) => {
+                        const sessionNo = p.appointment
+                          ? sessionNumberFor(p.appointment, safeAppointments)
+                          : null;
+                        return (
+                          <tr key={p.id}>
+                            <td>{formatDate(p.paymentDate || p.appointment?.date)}</td>
+                            <td>
+                              {sessionNo
+                                ? `#${sessionNo}`
+                                : p.appointment?.appointmentId || '—'}
+                            </td>
+                            <td>{hospitalName(p.hospitalId || p.appointment?.hospitalId)}</td>
+                            <td>
+                              <span className={`badge ${p.kind === 'hospital' ? 'badge-teal' : 'badge-gold'}`}>
+                                {p.kind === 'hospital' ? 'Hospital charge' : 'My fee'}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="amount-badge">{formatCurrency(p.amount)}</span>
+                            </td>
+                            <td><PaymentBadge status={p.status} /></td>
+                            <td>{p.paymentMethod || '—'}</td>
+                            <td style={{ maxWidth: 220, color: 'var(--text-muted)' }}>
+                              {p.notes || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

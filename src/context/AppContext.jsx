@@ -155,6 +155,7 @@ const toTreatmentRecord = (row) => ({
   painLevelAfter: row.pain_level_after,
   progressNotes: row.progress_notes ?? '',
   nextSessionPlan: row.next_session_plan ?? '',
+  prescription: row.prescription ?? '',
 });
 
 const describeError = (error) => {
@@ -548,6 +549,7 @@ export const AppProvider = ({ children }) => {
       exercises_prescribed: emptyToNull(treatment.exercises),
       progress_notes: emptyToNull(treatment.progressNotes),
       next_session_plan: emptyToNull(treatment.followUp),
+      prescription: emptyToNull(treatment.prescription),
     };
 
     let savedTreatment = null;
@@ -641,6 +643,118 @@ export const AppProvider = ({ children }) => {
     setDatabaseError('');
     showToast('Session history updated!');
     return { treatment: savedTreatment, payments: mappedPayments };
+  };
+
+  // ── SPLIT PAYMENT ENTRY (Sales & Payments page) ───────────────────────
+  // Records the hospital charge and the personal fee separately for one
+  // session, keeps the appointment total in sync, and can complete the visit.
+  const saveSessionPayment = async ({
+    appointment,
+    hospitalAmount = 0,
+    personalAmount = 0,
+    hospitalStatus = 'Pending',
+    personalStatus = 'Pending',
+    paymentDate = '',
+    paymentMethod = '',
+    notes = '',
+    markCompleted = true,
+  }) => {
+    const hAmt = round2(Number(hospitalAmount) || 0);
+    const pAmt = round2(Number(personalAmount) || 0);
+    const total = round2(hAmt + pAmt);
+
+    const pct = (amount) => (total > 0 ? round2((amount / total) * 100) : null);
+    const dateFor = (status) => (status === 'Paid' ? (paymentDate || todayISO()) : null);
+    const methodFor = (status) => (status === 'Paid' ? (paymentMethod || 'Cash') : null);
+
+    const rows = [
+      {
+        appointment_id: appointment.id,
+        client_id: appointment.clientId,
+        hospital_id: emptyToNull(appointment.hospitalId),
+        payment_kind: 'hospital',
+        amount: hAmt,
+        percentage: pct(hAmt),
+        status: hospitalStatus || 'Pending',
+        payment_date: dateFor(hospitalStatus),
+        payment_method: methodFor(hospitalStatus),
+        notes: emptyToNull(notes),
+        is_manual: true,
+      },
+      {
+        appointment_id: appointment.id,
+        client_id: appointment.clientId,
+        hospital_id: emptyToNull(appointment.hospitalId),
+        payment_kind: 'personal',
+        amount: pAmt,
+        percentage: pct(pAmt),
+        status: personalStatus || 'Pending',
+        payment_date: dateFor(personalStatus),
+        payment_method: methodFor(personalStatus),
+        notes: emptyToNull(notes),
+        is_manual: true,
+      },
+    ];
+
+    const { data, error } = await supabase
+      .from('session_payments')
+      .upsert(rows, { onConflict: 'appointment_id,payment_kind' })
+      .select();
+
+    if (error) {
+      reportError('Could not save payments', error);
+      throw error;
+    }
+
+    const mappedPayments = (data || []).map(toSessionPayment);
+    setSessionPayments((prev) => [
+      ...prev.filter((p) => p.appointmentId !== appointment.id),
+      ...mappedPayments,
+    ]);
+
+    const nextStatus = markCompleted && total > 0 ? 'Completed' : appointment.status;
+    const updatePayload = { fee: total, session_amount: total };
+    if (nextStatus !== appointment.status) updatePayload.status = nextStatus;
+
+    const { data: aptRow, error: aptErr } = await supabase
+      .from('appointments')
+      .update(updatePayload)
+      .eq('id', appointment.id)
+      .select()
+      .single();
+
+    if (aptErr) {
+      reportError('Could not update appointment', aptErr);
+      throw aptErr;
+    }
+
+    const mappedApt = toAppointment(aptRow);
+    setAppointments((prev) => prev.map((a) => (a.id === appointment.id ? mappedApt : a)));
+
+    setDatabaseError('');
+    showToast(
+      nextStatus === 'Completed' && appointment.status !== 'Completed'
+        ? 'Payment saved — session marked Completed!'
+        : 'Payment saved!'
+    );
+
+    return { appointment: mappedApt, payments: mappedPayments };
+  };
+
+  const deleteSessionPayments = async (appointmentId) => {
+    const { error } = await supabase
+      .from('session_payments')
+      .delete()
+      .eq('appointment_id', appointmentId);
+
+    if (error) {
+      reportError('Could not delete payments', error);
+      throw error;
+    }
+
+    setSessionPayments((prev) => prev.filter((p) => p.appointmentId !== appointmentId));
+    setDatabaseError('');
+    showToast('Session payments removed.', 'error');
   };
 
   // ── PAYMENT SETTINGS (administrators) ─────────────────────────────────
@@ -803,6 +917,7 @@ export const AppProvider = ({ children }) => {
       addSale, updateSale, deleteSale, getRevenue,
       getHospital, getHospitalName, getSettingsForHospital,
       getPaymentsForAppointment, saveSessionDetails, savePaymentSettings,
+      saveSessionPayment, deleteSessionPayments,
       showToast, loading, databaseError,
     }}>
       {children}
