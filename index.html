@@ -7,6 +7,18 @@
     <title>People's Physio — Admin</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <script>
+      // A cached index.html can reference a JS bundle that a newer deploy has
+      // removed. Reload once with a cache-busting query instead of a blank page.
+      window.addEventListener('error', function (event) {
+        var el = event.target;
+        if (el && el.tagName === 'SCRIPT' && el.src) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('_r', Date.now().toString());
+          window.location.replace(url.toString());
+        }
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>
