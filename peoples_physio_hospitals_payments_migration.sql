@@ -320,6 +320,9 @@ create policy "session_payments_admin_delete"
 
 commit;
 
+-- Make the new tables/columns visible to the Supabase API immediately.
+notify pgrst, 'reload schema';
+
 -- ============================================================================
 -- DONE.
 -- Default split is 30% hospital / 70% personal for both hospitals.
