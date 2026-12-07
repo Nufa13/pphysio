@@ -437,6 +437,7 @@
 /* ── Footer ───────────────────────────────────────── */
 .lp-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -445,6 +446,16 @@
   color: var(--text-muted);
 }
 .lp-sep { color: var(--gold); }
+
+.lp-dev-link {
+  color: var(--teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.lp-dev-link:hover {
+  text-decoration: underline;
+}
 
 /* ── Responsive ───────────────────────────────────── */
 

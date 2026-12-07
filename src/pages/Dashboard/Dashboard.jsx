@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDate, formatTime } from '../../utils/format';
 import { summarisePayments, summarisePaymentsByHospital, sessionPaymentRows } from '../../utils/payments';
 import {
@@ -42,7 +43,17 @@ const PaymentBadge = ({ status }) => (
 
 const Dashboard = () => {
   const { appointments, clients, sales, hospitals, sessionPayments } = useApp();
+  const { user } = useAuth();
   const navigate = useNavigate();
+
+  // Show the logged-in staff member's name (e.g. "Saathir") instead of "Admin".
+  const displayName = useMemo(() => {
+    if ((user?.email || '').toLowerCase() === 'mohammrdsaathir@gmail.com') {
+      return 'Saathir';
+    }
+    const firstName = (user?.name || '').trim().split(/\s+/)[0];
+    return firstName || 'Admin';
+  }, [user]);
 
   const [revenueFilter, setRevenueFilter] = useState('all');
   const [customStart, setCustomStart] = useState('');
@@ -127,7 +138,7 @@ const Dashboard = () => {
       {/* Welcome Banner */}
       <div className="dash-welcome">
         <div>
-          <h1>Welcome back, Admin 👋</h1>
+          <h1>Welcome back, {displayName} 👋</h1>
           <p>People's Physio — {new Date().toLocaleDateString('en-LK', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

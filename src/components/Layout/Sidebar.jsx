@@ -54,7 +54,17 @@ const Sidebar = ({ collapsed, mobileOpen, closeMobile }) => (
     {(!collapsed || mobileOpen) && (
       <div className="sidebar-footer">
         <span>© 2025 People's Physio</span>
-        <span className="sidebar-footer-sub">Sri Lanka Health Portal</span>
+        <span className="sidebar-footer-sub">
+          Developed by Saathir ·{' '}
+          <a
+            href="https://lenzora.lk"
+            target="_blank"
+            rel="noreferrer"
+            className="sidebar-footer-link"
+          >
+            Lenzora.lk
+          </a>
+        </span>
       </div>
     )}
   </aside>

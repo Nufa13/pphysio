@@ -616,7 +616,17 @@ const Login = () => {
           <div className="lp-footer">
             <span>© 2025 People's Physio</span>
             <span className="lp-sep">·</span>
-            <span>Colombo, Sri Lanka</span>
+            <span>
+              Developed by Saathir ·{' '}
+              <a
+                href="https://lenzora.lk"
+                target="_blank"
+                rel="noreferrer"
+                className="lp-dev-link"
+              >
+                Lenzora.lk
+              </a>
+            </span>
           </div>
 
         </motion.div>
