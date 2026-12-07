@@ -289,7 +289,7 @@ const Sales = () => {
           <SaleForm
             clients={clients}
             initial={{}}
-            onSave={d => { addSale(d); setModal(null); }}
+            onSave={async d => { try { await addSale(d); setModal(null); } catch { /* toast already shown */ } }}
             onClose={() => setModal(null)}
           />
         </Modal>
@@ -301,7 +301,7 @@ const Sales = () => {
           <SaleForm
             clients={clients}
             initial={selected}
-            onSave={d => { updateSale(selected.id, d); setModal(null); }}
+            onSave={async d => { try { await updateSale(selected.id, d); setModal(null); } catch { /* toast already shown */ } }}
             onClose={() => setModal(null)}
           />
         </Modal>
@@ -313,7 +313,7 @@ const Sales = () => {
           title="Delete Payment Record"
           message={`Delete payment ${selected.saleId} of ${formatCurrency(selected.amount)} for ${selected.clientName}? This will affect your revenue totals.`}
           danger
-          onConfirm={() => { deleteSale(selected.id); setModal(null); }}
+          onConfirm={async () => { try { await deleteSale(selected.id); setModal(null); } catch { /* toast already shown */ } }}
           onCancel={() => setModal(null)}
         />
       )}

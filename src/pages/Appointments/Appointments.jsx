@@ -276,14 +276,14 @@ const Appointments = () => {
       {/* Add */}
       {modal === 'add' && (
         <Modal title="New Appointment" onClose={() => setModal(null)} size="modal-lg">
-          <AppointmentForm clients={clients} initial={{}} onSave={d => { addAppointment(d); setModal(null); }} onClose={() => setModal(null)} />
+          <AppointmentForm clients={clients} initial={{}} onSave={async d => { try { await addAppointment(d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
         </Modal>
       )}
 
       {/* Edit */}
       {modal === 'edit' && selected && (
         <Modal title="Edit Appointment" onClose={() => setModal(null)} size="modal-lg">
-          <AppointmentForm clients={clients} initial={selected} onSave={d => { updateAppointment(selected.id, d); setModal(null); }} onClose={() => setModal(null)} />
+          <AppointmentForm clients={clients} initial={selected} onSave={async d => { try { await updateAppointment(selected.id, d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
         </Modal>
       )}
 
@@ -300,7 +300,7 @@ const Appointments = () => {
           title="Cancel Appointment"
           message={`Delete appointment ${selected.appointmentId} for ${selected.clientName}?`}
           danger
-          onConfirm={() => { deleteAppointment(selected.id); setModal(null); }}
+          onConfirm={async () => { try { await deleteAppointment(selected.id); setModal(null); } catch { /* toast already shown */ } }}
           onCancel={() => setModal(null)}
         />
       )}

@@ -865,7 +865,7 @@ const Clients = () => {
         {modal === 'delete' && selected && (
           <ConfirmDialog
             title="Delete Client"
-            message={`Delete ${selected.firstName} ${selected.lastName} (${selected.clientId || 'No ID'})? Existing appointment and payment history will be preserved.`}
+            message={`Delete ${selected.firstName} ${selected.lastName} (${selected.clientId || 'No ID'})? Their appointments will also be deleted; payment records will be kept.`}
             danger
             onConfirm={handleDelete}
             onCancel={() => setModal(null)}

@@ -18,6 +18,9 @@ import './pages/Appointments/Appointments.css';
 import './pages/Schedule/Schedule.css';
 import './pages/Sales/Sales.css';
 
+// Matches the Vite base path (e.g. "/pphysio" on GitHub Pages, "" on Netlify)
+const routerBasename = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 // Protected App Container
 const MainApp = () => {
   const { user, authLoading, passwordRecovery } = useAuth();
@@ -35,7 +38,7 @@ const MainApp = () => {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={routerBasename}>
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<Dashboard />} />
