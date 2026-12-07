@@ -1,9 +1,139 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import StaffManagement from '../../components/Staff/StaffManagement';
 import { THERAPISTS } from '../../utils/data';
-import { Save, Building, User, Phone, Mail, MapPin } from 'lucide-react';
+import { Save, Building, User, Percent } from 'lucide-react';
+
+const HospitalPaymentSettings = () => {
+  const { hospitals, getSettingsForHospital, savePaymentSettings } = useApp();
+  const { isAdmin } = useAuth();
+
+  const [drafts, setDrafts] = useState({});
+
+  useEffect(() => {
+    const next = {};
+    (hospitals || []).forEach((h) => {
+      const settings = getSettingsForHospital(h.id);
+      next[h.id] = {
+        hospital: settings.hospitalPercentage,
+        personal: settings.personalPercentage,
+      };
+    });
+    setDrafts(next);
+  }, [hospitals, getSettingsForHospital]);
+
+  if (!isAdmin) {
+    return (
+      <div className="card" style={{ marginTop: 16 }}>
+        <h3 style={{ color: 'var(--teal)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Percent size={16} /> Hospital Payment Settings
+        </h3>
+        <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          Only an Administrator can change the hospital / personal payment percentages.
+        </p>
+      </div>
+    );
+  }
+
+  const updateDraft = (hospitalId, key, value) => {
+    const numeric = Math.max(0, Math.min(100, Number(value) || 0));
+    setDrafts((prev) => {
+      const current = prev[hospitalId] || { hospital: 30, personal: 70 };
+      if (key === 'hospital') {
+        return {
+          ...prev,
+          [hospitalId]: {
+            hospital: numeric,
+            personal: Math.round((100 - numeric) * 100) / 100,
+          },
+        };
+      }
+      return {
+        ...prev,
+        [hospitalId]: {
+          hospital: Math.round((100 - numeric) * 100) / 100,
+          personal: numeric,
+        },
+      };
+    });
+  };
+
+  const save = async (hospitalId) => {
+    const draft = drafts[hospitalId];
+    if (!draft) return;
+    await savePaymentSettings(hospitalId, draft.hospital, draft.personal);
+  };
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <h3 style={{ color: 'var(--teal)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <Percent size={16} /> Hospital Payment Settings
+      </h3>
+      <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 14 }}>
+        Configure how each session amount is split between the hospital charge and Nihara's
+        personal payment. Percentages must total 100%. New sessions use these settings.
+      </p>
+
+      {(hospitals || []).length === 0 ? (
+        <p style={{ fontSize: 13, color: 'var(--orange)' }}>
+          No hospitals loaded. Run the hospitals/payments migration SQL first.
+        </p>
+      ) : (
+        <div style={{ display: 'grid', gap: 12 }}>
+          {hospitals.map((h) => {
+            const draft = drafts[h.id] || { hospital: 30, personal: 70 };
+            return (
+              <div
+                key={h.id}
+                style={{
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 10,
+                  padding: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 10 }}>{h.name}</div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Hospital %</label>
+                    <input
+                      className="form-control"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={draft.hospital}
+                      onChange={(e) => updateDraft(h.id, 'hospital', e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>My Payment %</label>
+                    <input
+                      className="form-control"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={draft.personal}
+                      onChange={(e) => updateDraft(h.id, 'personal', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <small style={{ color: 'var(--text-muted)' }}>
+                    Split: {draft.hospital}% hospital / {draft.personal}% personal
+                  </small>
+                  <button className="btn btn-primary btn-sm" onClick={() => save(h.id)}>
+                    <Save size={13} /> Save
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Settings = () => {
   const { showToast } = useApp();
@@ -85,6 +215,8 @@ const Settings = () => {
           </div>
         </div>
       </div>
+
+      <HospitalPaymentSettings />
 
       <StaffManagement />
     </div>

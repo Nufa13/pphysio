@@ -20,8 +20,10 @@ import {
   Trash2,
   Eye,
   Users,
-  X
+  X,
+  History
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Modal from '../../components/UI/Modal';
 import ConfirmDialog from '../../components/UI/ConfirmDialog';
 import './Clients.css';
@@ -41,10 +43,11 @@ const emptyClient = {
   conditionHistory: '',
   notes: '',
   status: 'Active',
+  registrationHospitalId: '',
 };
 
 // Registration / Edit Form
-const ClientForm = ({ initial, onSave, onClose }) => {
+const ClientForm = ({ initial, hospitals, onSave, onClose }) => {
   const [form, setForm] = useState({
     ...emptyClient,
     ...initial
@@ -68,6 +71,11 @@ const ClientForm = ({ initial, onSave, onClose }) => {
       !form.phone.trim()
     ) {
       alert('Please fill First Name, Last Name, and Phone.');
+      return;
+    }
+
+    if (!form.registrationHospitalId) {
+      alert('Please select the Hospital / Patient Location.');
       return;
     }
 
@@ -202,6 +210,21 @@ const ClientForm = ({ initial, onSave, onClose }) => {
         </div>
       </div>
 
+      <div className="form-group">
+        <label>Hospital / Patient Location *</label>
+        <select
+          className="form-control"
+          value={form.registrationHospitalId || ''}
+          onChange={e => set('registrationHospitalId', e.target.value)}
+          required
+        >
+          <option value="">— Select Hospital —</option>
+          {(hospitals || []).map(h => (
+            <option key={h.id} value={h.id}>{h.name}</option>
+          ))}
+        </select>
+      </div>
+
       <div
         className="form-section-title"
         style={{ marginTop: 6 }}
@@ -287,8 +310,12 @@ const ClientDetail = ({
   onClose,
   onEdit,
   appointments,
-  sales
+  sales,
+  hospitals
 }) => {
+  const registrationHospital = (hospitals || []).find(
+    h => h.id === client.registrationHospitalId
+  );
   const clientApts = appointments
     .filter(a => a.clientId === client.clientId)
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -397,6 +424,11 @@ const ClientDetail = ({
           <strong>{formatDate(client.createdAt)}</strong>
         </div>
 
+        <div className="cd-field">
+          <span>Registration Hospital</span>
+          <strong>{registrationHospital?.name || '—'}</strong>
+        </div>
+
         <div className="cd-field cd-full">
           <span>Condition / Diagnosis</span>
           <strong>{client.condition || '—'}</strong>
@@ -430,6 +462,7 @@ const ClientDetail = ({
               <thead>
                 <tr>
                   <th>Date</th>
+                  <th>Hospital</th>
                   <th>Type</th>
                   <th>Therapist</th>
                   <th>Status</th>
@@ -441,6 +474,7 @@ const ClientDetail = ({
                 {clientApts.map(a => (
                   <tr key={a.id}>
                     <td>{formatDate(a.date)}</td>
+                    <td>{(hospitals || []).find(h => h.id === a.hospitalId)?.name || '—'}</td>
                     <td>{a.type || '—'}</td>
                     <td>{a.therapist || '—'}</td>
                     <td>
@@ -520,6 +554,7 @@ const Clients = () => {
     clients,
     appointments,
     sales,
+    hospitals,
     addClient,
     updateClient,
     deleteClient,
@@ -527,8 +562,10 @@ const Clients = () => {
     databaseError
   } = useApp();
 
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
+  const [filterHospital, setFilterHospital] = useState('all');
   const [modal, setModal] = useState(null);
   const [selected, setSelected] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -536,6 +573,8 @@ const Clients = () => {
   const safeClients = Array.isArray(clients) ? clients : [];
   const safeAppointments = Array.isArray(appointments) ? appointments : [];
   const safeSales = Array.isArray(sales) ? sales : [];
+
+  const hospitalName = (id) => (hospitals || []).find(h => h.id === id)?.name || '';
 
   const filtered = safeClients.filter(c => {
     const q = search.toLowerCase();
@@ -547,7 +586,8 @@ const Clients = () => {
       c.nic,
       c.phone,
       c.condition,
-      c.conditionHistory
+      c.conditionHistory,
+      hospitalName(c.registrationHospitalId)
     ].filter(Boolean).join(' ').toLowerCase();
 
     const matchQ = !q || searchable.includes(q);
@@ -555,7 +595,10 @@ const Clients = () => {
     const matchS =
       filterStatus === 'All' || c.status === filterStatus;
 
-    return matchQ && matchS;
+    const matchH =
+      filterHospital === 'all' || c.registrationHospitalId === filterHospital;
+
+    return matchQ && matchS && matchH;
   });
 
   const statusColor = {
@@ -662,8 +705,38 @@ const Clients = () => {
                 </button>
               ))}
             </div>
+
+            <select
+              className="form-control"
+              style={{ width: 'auto', minWidth: 180 }}
+              value={filterHospital}
+              onChange={e => setFilterHospital(e.target.value)}
+              title="Filter by registration hospital"
+            >
+              <option value="all">All Hospitals</option>
+              {(hospitals || []).map(h => (
+                <option key={h.id} value={h.id}>{h.name}</option>
+              ))}
+            </select>
           </div>
         </div>
+
+        {!loading && (hospitals || []).length === 0 && (
+          <div style={{
+            padding: 14,
+            marginBottom: 16,
+            borderRadius: 8,
+            background: '#fffbeb',
+            color: '#92400e',
+            border: '1px solid #fde68a'
+          }}>
+            <strong>Hospitals not loaded.</strong>
+            <p style={{ marginTop: 5 }}>
+              Run <code>peoples_physio_hospitals_payments_migration.sql</code> in the
+              Supabase SQL Editor, then refresh this page.
+            </p>
+          </div>
+        )}
 
         {/* CLIENT TABLE */}
         <div className="card">
@@ -683,7 +756,7 @@ const Clients = () => {
               <div className="empty-state">
                 <Users size={30} />
                 <p>
-                  {search || filterStatus !== 'All'
+                  {search || filterStatus !== 'All' || filterHospital !== 'all'
                     ? 'No matching clients found'
                     : 'No clients found'}
                 </p>
@@ -698,6 +771,7 @@ const Clients = () => {
                     <th>Gender</th>
                     <th>Contact</th>
                     <th>District</th>
+                    <th>Hospital</th>
                     <th>Condition</th>
                     <th>Registered</th>
                     <th>Status</th>
@@ -747,6 +821,10 @@ const Clients = () => {
                       <td>{formatPhone(c.phone || '')}</td>
                       <td>{c.district || '—'}</td>
 
+                      <td style={{ fontSize: 12 }}>
+                        {hospitalName(c.registrationHospitalId) || '—'}
+                      </td>
+
                       <td style={{
                         maxWidth: 140,
                         overflow: 'hidden',
@@ -776,6 +854,14 @@ const Clients = () => {
                             }}
                           >
                             <Eye size={15} />
+                          </button>
+
+                          <button
+                            className="btn-icon"
+                            title="Patient History"
+                            onClick={() => navigate(`/history?client=${encodeURIComponent(c.clientId)}`)}
+                          >
+                            <History size={15} />
                           </button>
 
                           <button
@@ -823,6 +909,7 @@ const Clients = () => {
           >
             <ClientForm
               initial={{}}
+              hospitals={hospitals}
               onSave={handleAdd}
               onClose={() => setModal(null)}
             />
@@ -838,6 +925,7 @@ const Clients = () => {
           >
             <ClientForm
               initial={selected}
+              hospitals={hospitals}
               onSave={handleUpdate}
               onClose={() => setModal(null)}
             />
@@ -855,6 +943,7 @@ const Clients = () => {
               client={selected}
               appointments={safeAppointments}
               sales={safeSales}
+              hospitals={hospitals}
               onClose={() => setModal(null)}
               onEdit={() => setModal('edit')}
             />

@@ -2,13 +2,14 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarDays, ClipboardList,
-  Settings, ChevronRight, Activity, ShoppingBag, X
+  Settings, ChevronRight, Activity, ShoppingBag, X, History
 } from 'lucide-react';
 import logo from '../../assets/logo.jpg';
 
 const NAV = [
   { to: '/',             icon: LayoutDashboard, label: 'Dashboard'      },
   { to: '/clients',      icon: Users,           label: 'Clients'        },
+  { to: '/history',      icon: History,         label: 'Patient History'},
   { to: '/appointments', icon: CalendarDays,    label: 'Appointments'   },
   { to: '/schedule',     icon: ClipboardList,   label: 'Daily Schedule' },
   { to: '/sales',        icon: ShoppingBag,     label: 'Sales & Payments'},

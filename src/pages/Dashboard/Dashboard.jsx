@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import PageWrapper from '../../components/UI/PageWrapper';
 import { useApp } from '../../context/AppContext';
 import { formatCurrency, formatDate, formatTime } from '../../utils/format';
+import { summarisePayments } from '../../utils/payments';
 import {
   Users, CalendarDays, CheckCircle, Clock,
   DollarSign, AlertCircle, ArrowRight, TrendingUp,
-  CalendarRange
+  CalendarRange, Building2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './Dashboard.css';
@@ -30,29 +31,58 @@ const StatCard = ({ label, value, icon: Icon, color, sub, onClick }) => (
 );
 
 const Dashboard = () => {
-  const { stats, appointments, clients, sales, getRevenue } = useApp();
+  const { appointments, clients, sales, hospitals, sessionPayments } = useApp();
   const navigate = useNavigate();
 
   const [revenueFilter, setRevenueFilter] = useState('all');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
+  const [hospitalFilter, setHospitalFilter] = useState('all');
 
-  const filteredRevenue = getRevenue(revenueFilter, customStart, customEnd);
+  const safeHospitals = Array.isArray(hospitals) ? hospitals : [];
+
+  const filteredAppointments = useMemo(
+    () => appointments.filter((a) => hospitalFilter === 'all' || a.hospitalId === hospitalFilter),
+    [appointments, hospitalFilter]
+  );
+
+  const filteredClients = useMemo(
+    () => clients.filter((c) => hospitalFilter === 'all' || c.registrationHospitalId === hospitalFilter),
+    [clients, hospitalFilter]
+  );
+
+  const summary = useMemo(
+    () => summarisePayments(sessionPayments, appointments, {
+      hospitalId: hospitalFilter,
+      range: revenueFilter,
+      customStart,
+      customEnd,
+    }),
+    [sessionPayments, appointments, hospitalFilter, revenueFilter, customStart, customEnd]
+  );
+
+  const allTimeSummary = useMemo(
+    () => summarisePayments(sessionPayments, appointments, {
+      hospitalId: hospitalFilter,
+      range: 'all',
+    }),
+    [sessionPayments, appointments, hospitalFilter]
+  );
 
   // Revenue label
   const revLabel = {
-    today: "Today's Revenue", week: 'This Week', month: 'This Month',
-    all: 'All Time', custom: 'Custom Range'
+    today: "Today's Payments", week: 'This Week', month: 'This Month',
+    all: 'All Time', custom: 'Custom Range',
   }[revenueFilter];
 
   // Upcoming appointments
   const today = new Date().toISOString().split('T')[0];
-  const upcoming = appointments
-    .filter(a => a.date >= today && (a.status === 'Confirmed' || a.status === 'Pending'))
+  const upcoming = filteredAppointments
+    .filter((a) => a.date >= today && (a.status === 'Confirmed' || a.status === 'Pending'))
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
     .slice(0, 6);
 
-  // Recent sales
+  // Recent sales (legacy ledger)
   const recentSales = [...sales]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -61,6 +91,9 @@ const Dashboard = () => {
     Confirmed: 'badge-teal', Completed: 'badge-green',
     Pending: 'badge-orange', Cancelled: 'badge-red',
   };
+
+  const completedSessions = filteredAppointments.filter((a) => a.status === 'Completed').length;
+  const todayAppointments = filteredAppointments.filter((a) => a.date === today).length;
 
   return (
     <PageWrapper>
@@ -71,7 +104,18 @@ const Dashboard = () => {
           <h1>Welcome back, Admin 👋</h1>
           <p>People's Physio — {new Date().toLocaleDateString('en-LK', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <select
+            className="form-control"
+            style={{ width: 'auto', minWidth: 170 }}
+            value={hospitalFilter}
+            onChange={(e) => setHospitalFilter(e.target.value)}
+          >
+            <option value="all">All Hospitals</option>
+            {safeHospitals.map((h) => (
+              <option key={h.id} value={h.id}>{h.name}</option>
+            ))}
+          </select>
           <button className="btn btn-gold" onClick={() => navigate('/clients')}>
             <Users size={15} /> Register Client
           </button>
@@ -81,14 +125,27 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* ── Revenue Section ── */}
+      {/* ── Split Payments Section ── */}
       <div className="card revenue-section">
         <div className="revenue-header">
           <div>
             <h2 className="revenue-title">
-              <TrendingUp size={18} /> Revenue — {revLabel}
+              <TrendingUp size={18} /> Payments — {revLabel}
             </h2>
-            <div className="revenue-amount">{formatCurrency(filteredRevenue)}</div>
+            <div className="split-revenue-amounts">
+              <div>
+                <span>Hospital Charges Collected</span>
+                <strong>{formatCurrency(summary.hospitalCollected)}</strong>
+              </div>
+              <div>
+                <span>My Personal Income</span>
+                <strong>{formatCurrency(summary.personalCollected)}</strong>
+              </div>
+            </div>
+            <div className="revenue-amount-note">
+              Total collected {formatCurrency(summary.totalCollected)} ·
+              Outstanding {formatCurrency(summary.totalOutstanding)}
+            </div>
           </div>
 
           {/* Filter tabs */}
@@ -116,27 +173,27 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* Revenue mini-stats */}
+        {/* Split mini-stats */}
         <div className="revenue-mini-stats">
           <div className="rev-mini">
-            <span>Today</span>
-            <strong>{formatCurrency(getRevenue('today'))}</strong>
+            <span>Hospital Outstanding</span>
+            <strong>{formatCurrency(summary.hospitalOutstanding)}</strong>
           </div>
           <div className="rev-mini">
-            <span>This Week</span>
-            <strong>{formatCurrency(getRevenue('week'))}</strong>
+            <span>My Outstanding</span>
+            <strong>{formatCurrency(summary.personalOutstanding)}</strong>
           </div>
           <div className="rev-mini">
-            <span>This Month</span>
-            <strong>{formatCurrency(getRevenue('month'))}</strong>
+            <span>Hospital Total</span>
+            <strong>{formatCurrency(summary.hospitalTotal)}</strong>
           </div>
           <div className="rev-mini">
-            <span>All Time</span>
-            <strong>{formatCurrency(getRevenue('all'))}</strong>
+            <span>My Total</span>
+            <strong>{formatCurrency(summary.personalTotal)}</strong>
           </div>
           <div className="rev-mini">
-            <span>Total Sales</span>
-            <strong>{stats.totalSales} records</strong>
+            <span>Session Payments</span>
+            <strong>{summary.recordCount} records</strong>
           </div>
         </div>
       </div>
@@ -145,47 +202,55 @@ const Dashboard = () => {
       <div className="stats-grid">
         <StatCard
           label="Total Clients"
-          value={stats.totalClients}
+          value={filteredClients.length}
           icon={Users}
           color="teal"
-          sub={`${stats.activeClients} active`}
+          sub={`${filteredClients.filter(c => c.status === 'Active').length} active`}
           onClick={() => navigate('/clients')}
         />
         <StatCard
           label="Total Appointments"
-          value={stats.totalAppointments}
+          value={filteredAppointments.length}
           icon={CalendarDays}
           color="blue"
-          sub={`${stats.todayAppointments} today`}
+          sub={`${todayAppointments} today`}
           onClick={() => navigate('/appointments')}
         />
         <StatCard
-          label="Total Revenue"
-          value={formatCurrency(stats.totalRevenue)}
-          icon={DollarSign}
+          label="Hospital Charges"
+          value={formatCurrency(allTimeSummary.hospitalCollected)}
+          icon={Building2}
           color="green"
-          sub="All time collected"
-          onClick={() => navigate('/sales')}
+          sub="Collected (all time)"
+          onClick={() => navigate('/reports')}
         />
         <StatCard
-          label="Pending Payment"
-          value={formatCurrency(stats.pendingRevenue)}
+          label="My Personal Income"
+          value={formatCurrency(allTimeSummary.personalCollected)}
+          icon={DollarSign}
+          color="gold"
+          sub="Collected (all time)"
+          onClick={() => navigate('/reports')}
+        />
+        <StatCard
+          label="Outstanding Payments"
+          value={formatCurrency(allTimeSummary.totalOutstanding)}
           icon={AlertCircle}
           color="orange"
-          sub="Outstanding balance"
+          sub="Hospital + personal pending"
         />
         <StatCard
           label="Completed Sessions"
-          value={stats.completedSessions}
+          value={completedSessions}
           icon={CheckCircle}
           color="emerald"
           sub="Finished appointments"
         />
         <StatCard
           label="Today's Bookings"
-          value={stats.todayAppointments}
+          value={todayAppointments}
           icon={Clock}
-          color="gold"
+          color="teal"
           sub="Scheduled today"
           onClick={() => navigate('/schedule')}
         />
@@ -213,7 +278,11 @@ const Dashboard = () => {
                   </div>
                   <div className="apt-info">
                     <span className="apt-client">{a.clientName}</span>
-                    <span className="apt-meta">{a.type} · {formatTime(a.time)} · {a.therapist}</span>
+                    <span className="apt-meta">
+                      {a.type} · {formatTime(a.time)} · {a.therapist}
+                      {' · '}
+                      {safeHospitals.find(h => h.id === a.hospitalId)?.name || 'No hospital'}
+                    </span>
                   </div>
                   <span className={`badge ${statusColor[a.status] || 'badge-blue'}`}>{a.status}</span>
                   <span className="apt-fee">{formatCurrency(a.fee)}</span>
@@ -225,10 +294,10 @@ const Dashboard = () => {
 
         {/* Right column */}
         <div className="dash-card-narrow" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {/* Recent Sales */}
+          {/* Recent Sales (legacy ledger) */}
           <div className="card">
             <div className="dash-card-header">
-              <h2>Recent Payments</h2>
+              <h2>Recent Payments Ledger</h2>
               <button className="btn btn-outline btn-sm" onClick={() => navigate('/sales')}>
                 All <ArrowRight size={13} />
               </button>
@@ -256,16 +325,16 @@ const Dashboard = () => {
             <div className="dash-card-header"><h2>Appointment Status</h2></div>
             <div className="status-breakdown">
               {[
-                { label: 'Confirmed', count: stats.confirmedAppointments, cls: 'badge-teal' },
-                { label: 'Completed', count: stats.completedSessions, cls: 'badge-green' },
-                { label: 'Pending', count: stats.pendingAppointments, cls: 'badge-orange' },
-                { label: 'Cancelled', count: stats.cancelledAppointments, cls: 'badge-red' },
+                { label: 'Confirmed', count: filteredAppointments.filter(a => a.status === 'Confirmed').length, cls: 'badge-teal' },
+                { label: 'Completed', count: completedSessions, cls: 'badge-green' },
+                { label: 'Pending', count: filteredAppointments.filter(a => a.status === 'Pending').length, cls: 'badge-orange' },
+                { label: 'Cancelled', count: filteredAppointments.filter(a => a.status === 'Cancelled').length, cls: 'badge-red' },
               ].map(s => (
                 <div key={s.label} className="status-row">
                   <span className={`badge ${s.cls}`}>{s.label}</span>
                   <div className="status-bar-wrap">
                     <div className="status-bar"
-                      style={{ width: `${stats.totalAppointments ? (s.count / stats.totalAppointments) * 100 : 0}%` }} />
+                      style={{ width: `${filteredAppointments.length ? (s.count / filteredAppointments.length) * 100 : 0}%` }} />
                   </div>
                   <span className="status-count">{s.count}</span>
                 </div>

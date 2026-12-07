@@ -12,6 +12,7 @@ export const DISTRICTS = [
 ];
 
 export const THERAPISTS = [
+  'Nihara',
   'Dr. Amali Weerasinghe',
   'Dr. Kasun Rathnayake',
   'Dr. Sachini Bandara',

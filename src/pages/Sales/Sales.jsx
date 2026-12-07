@@ -160,8 +160,12 @@ const Sales = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Sales & Payments</h1>
-          <p>{sales.length} total payment records · All amounts in LKR</p>
+          <h1>Sales &amp; Payments Ledger</h1>
+          <p>{sales.length} legacy ledger records · All amounts in LKR</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+            Session hospital charges and Nihara's personal payments are managed per
+            visit in <strong>Patient History</strong>.
+          </p>
         </div>
         <button className="btn btn-primary" onClick={() => setModal('add')}>
           <Plus size={15} /> Record Payment

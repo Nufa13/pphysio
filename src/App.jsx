@@ -7,6 +7,7 @@ import Layout from './components/Layout/Layout';
 import Dashboard from './pages/Dashboard/Dashboard';
 import Clients from './pages/Clients/Clients';
 import Appointments from './pages/Appointments/Appointments';
+import PatientHistory from './pages/PatientHistory/PatientHistory';
 import Schedule from './pages/Schedule/Schedule';
 import Sales from './pages/Sales/Sales';
 import Reports from './pages/Reports/Reports';
@@ -43,6 +44,7 @@ const MainApp = () => {
         <Route path="/" element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="clients" element={<Clients />} />
+          <Route path="history" element={<PatientHistory />} />
           <Route path="appointments" element={<Appointments />} />
           <Route path="schedule" element={<Schedule />} />
           <Route path="sales" element={<Sales />} />

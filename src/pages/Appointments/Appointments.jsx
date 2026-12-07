@@ -20,26 +20,30 @@ const emptyApt = {
   clientId: '', clientName: '', therapist: THERAPISTS[0],
   date: '', time: '09:00', duration: 60, type: APPOINTMENT_TYPES[0],
   status: 'Confirmed', fee: 3500, paid: false, notes: '',
+  hospitalId: '',
 };
 
-const AppointmentForm = ({ initial, clients, onSave, onClose }) => {
+const AppointmentForm = ({ initial, clients, hospitals, onSave, onClose }) => {
   const [form, setForm] = useState({ ...emptyApt, ...initial });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const handleClientChange = (e) => {
     const c = clients.find(x => x.id === e.target.value);
-    if (c) set('clientId', c.clientId);
     setForm(f => ({
       ...f,
       clientId: c?.clientId || '',
       clientName: c ? `${c.firstName} ${c.lastName}` : '',
       _clientRef: e.target.value,
+      // Each visit can be at a different hospital, but start from the
+      // patient's registration hospital as a sensible default.
+      hospitalId: f.hospitalId || c?.registrationHospitalId || '',
     }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.clientName || !form.date) return alert('Please fill required fields.');
+    if (!form.hospitalId) return alert('Please select the hospital for this session.');
     onSave(form);
   };
 
@@ -66,6 +70,28 @@ const AppointmentForm = ({ initial, clients, onSave, onClose }) => {
       </div>
       <div className="form-row">
         <div className="form-group">
+          <label>Hospital *</label>
+          <select
+            className="form-control"
+            value={form.hospitalId || ''}
+            onChange={e => set('hospitalId', e.target.value)}
+            required
+          >
+            <option value="">— Select Hospital —</option>
+            {(hospitals || []).map(h => (
+              <option key={h.id} value={h.id}>{h.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label>Session Type</label>
+          <select className="form-control" value={form.type} onChange={e => set('type', e.target.value)}>
+            {APPOINTMENT_TYPES.map(t => <option key={t}>{t}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="form-row">
+        <div className="form-group">
           <label>Date *</label>
           <input className="form-control" type="date" value={form.date} onChange={e => set('date', e.target.value)} required />
         </div>
@@ -76,29 +102,24 @@ const AppointmentForm = ({ initial, clients, onSave, onClose }) => {
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>Session Type</label>
-          <select className="form-control" value={form.type} onChange={e => set('type', e.target.value)}>
-            {APPOINTMENT_TYPES.map(t => <option key={t}>{t}</option>)}
-          </select>
-        </div>
-        <div className="form-group">
           <label>Duration (mins)</label>
           <select className="form-control" value={form.duration} onChange={e => set('duration', Number(e.target.value))}>
             {[15,30,45,60,90,120].map(d => <option key={d} value={d}>{d} min</option>)}
           </select>
         </div>
-      </div>
-      <div className="form-row">
         <div className="form-group">
-          <label>Status</label>
-          <select className="form-control" value={form.status} onChange={e => set('status', e.target.value)}>
-            {APPOINTMENT_STATUS.map(s => <option key={s}>{s}</option>)}
-          </select>
-        </div>
-        <div className="form-group">
-          <label>Fee (LKR)</label>
+          <label>Session Amount (LKR)</label>
           <input className="form-control" type="number" value={form.fee} onChange={e => set('fee', Number(e.target.value))} min={0} />
         </div>
+      </div>
+      <div className="form-group">
+        <label>Status</label>
+        <select className="form-control" value={form.status} onChange={e => set('status', e.target.value)}>
+          {APPOINTMENT_STATUS.map(s => <option key={s}>{s}</option>)}
+        </select>
+        <small style={{ color: 'var(--gray-400)' }}>
+          Session numbers are assigned automatically when a session is marked Completed.
+        </small>
       </div>
       <div className="form-group">
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
@@ -118,7 +139,7 @@ const AppointmentForm = ({ initial, clients, onSave, onClose }) => {
   );
 };
 
-const AptDetail = ({ apt, onClose, onEdit }) => (
+const AptDetail = ({ apt, hospitals, onClose, onEdit }) => (
   <>
     <div className="apt-detail-header">
       <div className={`apt-status-icon status-${apt.status.toLowerCase()}`}>
@@ -135,6 +156,14 @@ const AptDetail = ({ apt, onClose, onEdit }) => (
     <div className="cd-grid">
       <div className="cd-field"><span>Client</span><strong>{apt.clientName}</strong></div>
       <div className="cd-field"><span>Client ID</span><strong>{apt.clientId}</strong></div>
+      <div className="cd-field">
+        <span>Hospital</span>
+        <strong>{(hospitals || []).find(h => h.id === apt.hospitalId)?.name || '—'}</strong>
+      </div>
+      <div className="cd-field">
+        <span>Session No.</span>
+        <strong>{apt.sessionNumber ? `Session ${apt.sessionNumber}` : '—'}</strong>
+      </div>
       <div className="cd-field"><span>Date</span><strong>{formatDate(apt.date)}</strong></div>
       <div className="cd-field"><span>Time</span><strong>{formatTime(apt.time)}</strong></div>
       <div className="cd-field"><span>Duration</span><strong>{apt.duration} minutes</strong></div>
@@ -154,19 +183,26 @@ const AptDetail = ({ apt, onClose, onEdit }) => (
 );
 
 const Appointments = () => {
-  const { clients, appointments, addAppointment, updateAppointment, deleteAppointment } = useApp();
+  const {
+    clients, appointments, hospitals,
+    addAppointment, updateAppointment, deleteAppointment,
+  } = useApp();
   const [search, setSearch]     = useState('');
   const [filterStatus, setStatus] = useState('All');
   const [filterDate, setDate]   = useState('');
+  const [filterHospital, setFilterHospital] = useState('all');
   const [modal, setModal]       = useState(null);
   const [selected, setSelected] = useState(null);
 
+  const hospitalName = (id) => (hospitals || []).find(h => h.id === id)?.name || '';
+
   const filtered = appointments.filter(a => {
     const q = search.toLowerCase();
-    const matchQ = !q || `${a.clientName} ${a.appointmentId} ${a.therapist} ${a.type}`.toLowerCase().includes(q);
+    const matchQ = !q || `${a.clientName} ${a.appointmentId} ${a.therapist} ${a.type} ${hospitalName(a.hospitalId)}`.toLowerCase().includes(q);
     const matchS = filterStatus === 'All' || a.status === filterStatus;
     const matchD = !filterDate || a.date === filterDate;
-    return matchQ && matchS && matchD;
+    const matchH = filterHospital === 'all' || a.hospitalId === filterHospital;
+    return matchQ && matchS && matchD && matchH;
   }).sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
 
   return (
@@ -203,6 +239,17 @@ const Appointments = () => {
             <CalendarDays size={15} color="var(--gray-400)" />
             <input type="date" className="form-control" style={{ width: 'auto' }} value={filterDate} onChange={e => setDate(e.target.value)} />
           </div>
+          <select
+            className="form-control"
+            style={{ width: 'auto', minWidth: 170 }}
+            value={filterHospital}
+            onChange={e => setFilterHospital(e.target.value)}
+          >
+            <option value="all">All Hospitals</option>
+            {(hospitals || []).map(h => (
+              <option key={h.id} value={h.id}>{h.name}</option>
+            ))}
+          </select>
           <div className="filter-tabs">
             <button className={`filter-tab${filterStatus === 'All' ? ' active' : ''}`} onClick={() => setStatus('All')}>All</button>
             {APPOINTMENT_STATUS.map(s => (
@@ -223,6 +270,8 @@ const Appointments = () => {
                 <tr>
                   <th>Apt ID</th>
                   <th>Client</th>
+                  <th>Hospital</th>
+                  <th>Session</th>
                   <th>Date</th>
                   <th>Time</th>
                   <th>Type</th>
@@ -248,6 +297,12 @@ const Appointments = () => {
                           <div style={{ fontSize: 11, color: 'var(--gray-400)' }}>{a.clientId}</div>
                         </div>
                       </div>
+                    </td>
+                    <td style={{ fontSize: 12 }}>{hospitalName(a.hospitalId) || '—'}</td>
+                    <td>
+                      {a.sessionNumber
+                        ? <span className="badge badge-gold">#{a.sessionNumber}</span>
+                        : <span style={{ color: 'var(--gray-400)' }}>—</span>}
                     </td>
                     <td>{formatDate(a.date)}</td>
                     <td>{formatTime(a.time)}</td>
@@ -276,21 +331,21 @@ const Appointments = () => {
       {/* Add */}
       {modal === 'add' && (
         <Modal title="New Appointment" onClose={() => setModal(null)} size="modal-lg">
-          <AppointmentForm clients={clients} initial={{}} onSave={async d => { try { await addAppointment(d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
+          <AppointmentForm clients={clients} hospitals={hospitals} initial={{}} onSave={async d => { try { await addAppointment(d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
         </Modal>
       )}
 
       {/* Edit */}
       {modal === 'edit' && selected && (
         <Modal title="Edit Appointment" onClose={() => setModal(null)} size="modal-lg">
-          <AppointmentForm clients={clients} initial={selected} onSave={async d => { try { await updateAppointment(selected.id, d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
+          <AppointmentForm clients={clients} hospitals={hospitals} initial={selected} onSave={async d => { try { await updateAppointment(selected.id, d); setModal(null); } catch { /* toast already shown */ } }} onClose={() => setModal(null)} />
         </Modal>
       )}
 
       {/* View */}
       {modal === 'view' && selected && (
         <Modal title="Appointment Details" onClose={() => setModal(null)} size="modal-lg">
-          <AptDetail apt={selected} onClose={() => setModal(null)} onEdit={() => setModal('edit')} />
+          <AptDetail apt={selected} hospitals={hospitals} onClose={() => setModal(null)} onEdit={() => setModal('edit')} />
         </Modal>
       )}
 
