@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import StaffManagement from '../../components/Staff/StaffManagement';
 import { THERAPISTS } from '../../utils/data';
-import { Save, Building, User, Percent } from 'lucide-react';
+import { Save, Building, User, Percent, Download, Smartphone, Monitor, CheckCircle2 } from 'lucide-react';
 
 const HospitalPaymentSettings = () => {
   const { hospitals, getSettingsForHospital, savePaymentSettings } = useApp();
@@ -135,6 +135,110 @@ const HospitalPaymentSettings = () => {
   );
 };
 
+const InstallAppCard = () => {
+  const [promptEvent, setPromptEvent] = useState(null);
+  const [installed, setInstalled] = useState(false);
+  const [standalone, setStandalone] = useState(false);
+
+  useEffect(() => {
+    const checkStandalone = () => {
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      setStandalone(isStandalone);
+    };
+
+    checkStandalone();
+    setPromptEvent(window.__ppInstallPrompt || null);
+
+    const syncPrompt = () => setPromptEvent(window.__ppInstallPrompt || null);
+    const onInstalled = () => {
+      setInstalled(true);
+      setPromptEvent(null);
+    };
+
+    window.addEventListener('pp-install-available', syncPrompt);
+    window.addEventListener('pp-install-done', onInstalled);
+    window.addEventListener('appinstalled', onInstalled);
+
+    return () => {
+      window.removeEventListener('pp-install-available', syncPrompt);
+      window.removeEventListener('pp-install-done', onInstalled);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    const event = promptEvent || window.__ppInstallPrompt;
+    if (!event) return;
+
+    event.prompt();
+    try {
+      const choice = await event.userChoice;
+      if (choice?.outcome === 'accepted') setInstalled(true);
+    } catch {
+      // The browser may already have consumed the prompt.
+    }
+    window.__ppInstallPrompt = null;
+    setPromptEvent(null);
+  };
+
+  return (
+    <div className="card" style={{ marginTop: 16 }}>
+      <h3 style={{ color: 'var(--teal)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+        <Download size={16} /> Install as an App
+      </h3>
+
+      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.6 }}>
+        Install this web app on <strong>Android</strong> or <strong>Windows</strong> from Chrome.
+        It then opens in its own window with an app icon — no browser address bar. This installs
+        a PWA; to publish a real APK/AAB for the Play Store, package the live URL with
+        PWABuilder or Capacitor.
+      </p>
+
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        {standalone ? (
+          <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <CheckCircle2 size={13} /> Already installed on this device
+          </span>
+        ) : installed ? (
+          <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <CheckCircle2 size={13} /> Installed — open it from your app list
+          </span>
+        ) : promptEvent ? (
+          <button type="button" className="btn btn-primary" onClick={handleInstall}>
+            <Download size={14} /> Install App
+          </button>
+        ) : (
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            If the button is not shown, use the browser menu to install the app.
+          </span>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginTop: 14 }}>
+        <div style={{ padding: 12, border: '1px solid var(--border-color)', borderRadius: 10, background: 'var(--bg-subtle)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            <Smartphone size={15} /> Android (Chrome)
+          </strong>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Open the site → tap the ⋮ menu → <em>Add to Home screen</em> or <em>Install app</em>.
+          </span>
+        </div>
+
+        <div style={{ padding: 12, border: '1px solid var(--border-color)', borderRadius: 10, background: 'var(--bg-subtle)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            <Monitor size={15} /> Windows (Chrome / Edge)
+          </strong>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Open the site → click the install icon in the address bar, or ⋮ → <em>Install People's Physio</em>.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Settings = () => {
   const { showToast } = useApp();
   const [clinic, setClinic] = useState({
@@ -215,6 +319,8 @@ const Settings = () => {
           </div>
         </div>
       </div>
+
+      <InstallAppCard />
 
       <HospitalPaymentSettings />
 
